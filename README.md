@@ -337,10 +337,4 @@ Below are screenshots of the application UI:
 ### CSV Export UI
 ![Error Handling](pic/5.png)
 
-The brief explicitly asks for a README with setup instructions, API documentation, AI usage disclosure, and screenshots.
 
-## Notes
-
-- Use clean package naming: `com.enviro.assessment.junior.yourname`, as required by the brief.
-- Follow REST best practices in controller design and response handling.
-- Keep comments and explanations ready for the follow-up interview discussion mentioned in the assessment notes.
