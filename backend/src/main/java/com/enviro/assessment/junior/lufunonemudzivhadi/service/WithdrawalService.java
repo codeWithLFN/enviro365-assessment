@@ -25,13 +25,16 @@ public class WithdrawalService {
     private final InvestmentProductRepository investmentProductRepository;
 
     public WithdrawalResponse processWithdrawal(WithdrawalRequest request){
-        InvestmentProduct product = investmentProductRepository.findById(request.getProductId())
+        InvestmentProduct product = investmentProductRepository.findByIdForUpdate(request.getProductId())
                 .orElseThrow( () -> new IllegalArgumentException("Product not found"));
 
         // Calculate the 90% of the balance and check if the withdrawal amount is valid
         BigDecimal amount = request.getAmount();
+        if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Amount must be positive with at most two decimal places");
+        }
         BigDecimal balance = product.getBalance();
-        BigDecimal ninetyPercentOfBalance = balance.multiply(BigDecimal.valueOf(0.9));
+        BigDecimal ninetyPercentOfBalance = balance.multiply(new BigDecimal("0.90"));
 
         if (amount.compareTo(balance) > 0) {
             throw new IllegalArgumentException("Withdrawal amount cannot exceed available balance");
@@ -47,7 +50,7 @@ public class WithdrawalService {
             // calculating the age of the investor
             int age = Period.between(product.getInvestor().getDateOfBirth(), LocalDate.now()).getYears();
 
-            if ( age <= 65){
+            if (age < 65){
                 throw new IllegalArgumentException("The investor must be 65 years or older to withdraw from retirement products");
             }
         }

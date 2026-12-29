@@ -3,19 +3,35 @@ package com.enviro.assessment.junior.lufunonemudzivhadi.service;
 import com.enviro.assessment.junior.lufunonemudzivhadi.dto.response.InvestmentProductResponse;
 import com.enviro.assessment.junior.lufunonemudzivhadi.dto.response.PortfolioResponse;
 import com.enviro.assessment.junior.lufunonemudzivhadi.model.Investor;
+import com.enviro.assessment.junior.lufunonemudzivhadi.dto.response.WithdrawalHistoryResponse;
+import com.enviro.assessment.junior.lufunonemudzivhadi.repository.WithdrawalNoticeRepository;
 import com.enviro.assessment.junior.lufunonemudzivhadi.repository.InvestorRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.stream.Collectors;
+import org.springframework.transaction.annotation.Transactional;
 
 
 @Service
 @RequiredArgsConstructor
 public class PortfolioService {
     private final InvestorRepository investorRepository;
+    private final WithdrawalNoticeRepository withdrawalNoticeRepository;
 
+    @Transactional(readOnly = true)
+    public List<WithdrawalHistoryResponse> getWithdrawalHistory(Long investorId) {
+        if (!investorRepository.existsById(investorId)) {
+            throw new IllegalArgumentException("Investor not found");
+        }
+        return withdrawalNoticeRepository.findByInvestmentProduct_Investor_IdOrderByNoticeDateDescIdDesc(investorId)
+                .stream()
+                .map(n -> new WithdrawalHistoryResponse(n.getId(), n.getInvestmentProduct().getId(),
+                        n.getAmount(), n.getStatus(), n.getNoticeDate()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public PortfolioResponse getPortfolioByInvestorId(Long investorId){
 
         // find the investor by id
