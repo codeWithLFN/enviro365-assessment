@@ -41,6 +41,7 @@
       </div>
 
       <div class="p-6">
+        <div id="withdrawalMessage" role="status" aria-live="polite" class="mb-4 text-sm"></div>
         <div class="tab-pane" id="portfolioTab">
           <h2 class="mb-4 text-lg font-semibold text-slate-900">Portfolio Details</h2>
           <div id="portfolioDetails" class="mb-6 text-sm text-slate-600">
@@ -76,6 +77,7 @@
               id="amount"
               type="number"
               step="0.01"
+              min="0.01"
               placeholder="Amount"
               class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
               required
@@ -87,7 +89,6 @@
               Submit Withdrawal
             </button>
           </form>
-          <div id="withdrawalMessage" class="mt-4 text-sm"></div>
         </div>
 
         <div class="tab-pane hidden" id="historyTab">
@@ -114,6 +115,11 @@
         <div class="tab-pane hidden" id="exportTab">
           <h2 class="mb-4 text-lg font-semibold text-slate-900">Export CSV</h2>
           <p class="mb-4 text-sm text-slate-600">Download statements for the currently selected investor.</p>
+          <div class="grid sm:grid-cols-3 gap-3 mb-4">
+            <label class="text-sm">From date<input type="date" id="fromDate" class="block w-full border border-slate-300 rounded-lg p-2 mt-1"></label>
+            <label class="text-sm">To date<input type="date" id="toDate" class="block w-full border border-slate-300 rounded-lg p-2 mt-1"></label>
+            <label class="text-sm">Status<select id="exportStatus" class="block w-full border border-slate-300 rounded-lg p-2 mt-1"><option value="">All statuses</option><option>PENDING</option><option>APPROVED</option><option>REJECTED</option></select></label>
+          </div>
           <button
             id="downloadCsvBtn"
             class="rounded-xl bg-blue-600 px-5 py-3 text-sm font-medium text-white hover:bg-blue-700"

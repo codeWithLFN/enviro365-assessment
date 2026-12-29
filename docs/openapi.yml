@@ -1,0 +1,126 @@
+openapi: 3.0.3
+info:
+  title: Enviro365 Assessment API
+  version: 1.0.0
+  description: Local synthetic-data assessment demo; no authentication.
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /portfolio/{investorId}:
+    get:
+      summary: Get investor portfolio
+      parameters:
+        - $ref: '#/components/parameters/InvestorId'
+      responses:
+        '200':
+          description: Investor profile and investment products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  investorId: {type: integer, format: int64}
+                  firstName: {type: string}
+                  lastName: {type: string}
+                  email: {type: string}
+                  dateOfBirth: {type: string, format: date}
+                  investmentProducts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        productId: {type: integer, format: int64}
+                        productName: {type: string}
+                        productType: {type: string, enum: [RETIREMENT, INVESTMENT, SAVINGS]}
+                        balance: {type: number}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /portfolio/{investorId}/withdrawals:
+    get:
+      summary: List investor withdrawal notices
+      parameters:
+        - $ref: '#/components/parameters/InvestorId'
+      responses:
+        '200':
+          description: Withdrawal history, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Withdrawal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /portfolio/withdrawals:
+    post:
+      summary: Create withdrawal notice and reduce the available balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, amount]
+              properties:
+                productId: {type: integer, format: int64, minimum: 1}
+                amount: {type: number, minimum: 0.01, multipleOf: 0.01}
+            example: {productId: 2, amount: 1000}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Withdrawal'
+                  - type: object
+                    properties:
+                      remainingBalance: {type: number}
+                      productName: {type: string}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /statements/export:
+    get:
+      summary: Download filtered CSV statements
+      parameters:
+        - {name: investorId, in: query, schema: {type: integer, format: int64}}
+        - {name: productId, in: query, schema: {type: integer, format: int64}}
+        - {name: status, in: query, schema: {type: string, enum: [PENDING, APPROVED, REJECTED]}}
+        - {name: fromDate, in: query, description: Inclusive start date, schema: {type: string, format: date}}
+        - {name: toDate, in: query, description: Inclusive end date, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema: {type: string}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  parameters:
+    InvestorId:
+      name: investorId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+  responses:
+    BadRequest:
+      description: Invalid request or failed business rule
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: {type: string}
+              errors:
+                type: object
+                additionalProperties: {type: string}
+  schemas:
+    Withdrawal:
+      type: object
+      properties:
+        withdrawalId: {type: integer, format: int64}
+        productId: {type: integer, format: int64}
+        amount: {type: number}
+        status: {type: string, enum: [PENDING, APPROVED, REJECTED]}
+        noticeDate: {type: string, format: date}

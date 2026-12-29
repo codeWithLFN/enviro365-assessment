@@ -13,6 +13,10 @@ const tabButtons = document.querySelectorAll(".tab-btn");
 const tabPanes = document.querySelectorAll(".tab-pane");
 
 let currentInvestorId = null;
+let currentProducts = [];
+let loadingPortfolio = false;
+const submitBtn = withdrawalForm.querySelector("button[type=submit]");
+let submitting = false;
 let withdrawalHistory = [];
 
 tabButtons.forEach((button) => {
@@ -40,8 +44,12 @@ downloadCsvBtn.addEventListener("click", downloadCsv);
 renderWithdrawalHistory();
 
 async function loadPortfolio() {
+  if (loadingPortfolio || submitting) return;
   const investorId = investorIdInput.value.trim();
-
+  currentInvestorId = null;
+  currentProducts = [];
+  withdrawalHistory = [];
+  renderWithdrawalHistory();
   clearWithdrawalMessage();
 
   if (!investorId) {
@@ -51,22 +59,33 @@ async function loadPortfolio() {
     return;
   }
 
+  loadingPortfolio = true;
+  loadPortfolioBtn.disabled = true;
   try {
-    const response = await fetch(`${API_BASE}/portfolio/${investorId}`);
+    const response = await fetch(`${API_BASE}/portfolio/${encodeURIComponent(investorId)}`);
     const data = await parseResponseSafely(response);
 
     if (!response.ok) {
       throw new Error(extractErrorMessage(data, "Failed to load portfolio."));
     }
 
+    const historyResponse = await fetch(`${API_BASE}/portfolio/${encodeURIComponent(investorId)}/withdrawals`);
+    const history = await parseResponseSafely(historyResponse);
+    if (!historyResponse.ok) throw new Error(extractErrorMessage(history, "Failed to load withdrawal history."));
     currentInvestorId = investorId;
+    currentProducts = data?.investmentProducts || [];
+    withdrawalHistory = Array.isArray(history) ? history : [];
     renderPortfolio(data);
-    renderProducts(data?.investmentProducts || []);
+    renderProducts(currentProducts);
+    renderWithdrawalHistory();
     switchToTab("portfolioTab");
   } catch (error) {
     currentInvestorId = null;
     showPortfolioError(error.message);
     renderProducts([]);
+  } finally {
+    loadingPortfolio = false;
+    loadPortfolioBtn.disabled = false;
   }
 }
 
@@ -117,9 +136,15 @@ function renderProducts(products) {
 
 async function submitWithdrawal(event) {
   event.preventDefault();
+  if (submitting || loadingPortfolio) return;
 
   const productId = document.getElementById("productId").value.trim();
   const amount = document.getElementById("amount").value.trim();
+
+  if (!currentInvestorId || !currentProducts.some(p => String(p.productId) === productId)) {
+    showWithdrawalMessage("Load an investor and select one of their product IDs.", false);
+    return;
+  }
 
   if (!productId || !amount) {
     showWithdrawalMessage("Please enter product ID and amount.", false);
@@ -127,6 +152,9 @@ async function submitWithdrawal(event) {
     return;
   }
 
+  submitting = true;
+  if (submitBtn) submitBtn.disabled = true;
+  loadPortfolioBtn.disabled = true;
   try {
     const response = await fetch(`${API_BASE}/portfolio/withdrawals`, {
       method: "POST",
@@ -157,12 +185,19 @@ async function submitWithdrawal(event) {
       status: data?.status ?? "PENDING"
     });
 
+    currentProducts = currentProducts.map(p => String(p.productId) === productId
+      ? { ...p, balance: data.remainingBalance } : p);
+    renderProducts(currentProducts);
     renderWithdrawalHistory();
     withdrawalForm.reset();
     switchToTab("historyTab");
   } catch (error) {
     showWithdrawalMessage(error.message, false);
     switchToTab("withdrawalTab");
+  } finally {
+    submitting = false;
+    if (submitBtn) submitBtn.disabled = false;
+    loadPortfolioBtn.disabled = false;
   }
 }
 
@@ -202,7 +237,12 @@ async function downloadCsv() {
   }
 
   try {
-    const response = await fetch(`${API_BASE}/statements/export?investorId=${investorId}`);
+    const params = new URLSearchParams({ investorId });
+    for (const [key, id] of [["fromDate", "fromDate"], ["toDate", "toDate"], ["status", "exportStatus"]]) {
+      const value = document.getElementById(id).value;
+      if (value) params.set(key, value);
+    }
+    const response = await fetch(`${API_BASE}/statements/export?${params}`);
 
     if (!response.ok) {
       const data = await parseResponseSafely(response);
@@ -298,10 +338,6 @@ function extractErrorMessage(data, fallbackMessage) {
     return data;
   }
 
-  if (data.message && typeof data.message === "string") {
-    return data.message;
-  }
-
   if (data.errors && typeof data.errors === "object") {
     const validationMessage = Object.values(data.errors)
       .filter(Boolean)
@@ -312,7 +348,7 @@ function extractErrorMessage(data, fallbackMessage) {
     }
   }
 
-  return fallbackMessage;
+  return typeof data.message === "string" ? data.message : fallbackMessage;
 }
 
 function getStatusBadgeClass(status) {

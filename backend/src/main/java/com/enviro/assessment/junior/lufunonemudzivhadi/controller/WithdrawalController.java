@@ -7,7 +7,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,8 +24,7 @@ public class WithdrawalController {
     public ResponseEntity<WithdrawalResponse> processWithdrawal(@Valid @RequestBody WithdrawalRequest request) {
 
         // Logging the incoming withdrawal request
-        log.info("Processing withdrawal request for productId={}, amount={}",
-                request.getProductId(), request.getAmount());
+        log.info("Processing withdrawal request");
 
         WithdrawalResponse response = withdrawalService.processWithdrawal(request);
 

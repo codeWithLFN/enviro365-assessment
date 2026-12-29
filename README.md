@@ -1,340 +1,228 @@
 # Enviro365 Investments
 
-A junior full-stack technical assessment project for Enviro365 Investments. The system allows investors to view portfolio details, submit withdrawal notices, validate business rules, and export CSV statements with filtering. These features are explicitly listed as mandatory backend and frontend requirements in the assessment brief.
+A junior full-stack technical assessment project for Enviro365 Investments. The application allows investors to view their portfolios, submit withdrawal notices, review withdrawal history and export filtered CSV statements.
 
-## Project overview
+Built with Java 21, Spring Boot, H2 and a responsive HTML/Tailwind CSS frontend. It demonstrates REST API design, layered architecture, business-rule validation, transactional persistence and automated testing.
 
-This project implements a Spring Boot backend and a simple frontend built with HTML, Tailwind CSS, and vanilla JavaScript. The UI includes a portfolio dashboard, withdrawal form, withdrawal history table, and CSV download action, which matches the required frontend scope in the brief.
+![Portfolio dashboard](pic/1.png)
+
+> **Demo only.** This application has no authentication or per-investor authorization. Use synthetic data on localhost only; do not expose it publicly or connect it to customer records. CORS is not access control.
 
 ## Features
 
 ### Backend
 
-- Retrieve investor portfolio details and investment products.
-- Create withdrawal notices with balance calculations.
-- Enforce business rules for withdrawals, including age and balance checks.
-- Export CSV statements with filtering.
-- Global exception handling for clean API error responses.
-- DTO-based API responses for cleaner controller output.
+- Investor portfolio and product balances.
+- Withdrawal notices that enforce positive currency amounts, available balance, a 90% limit and a minimum age of 65 (inclusive) for retirement products.
+- Transactional balance update and notice creation; a pessimistic row lock serializes withdrawals on the same product.
+- Database-backed withdrawal history, filtered by investor ID.
+- CSV statements with optional investor, product, status and inclusive ISO date filters; CSV escaping and spreadsheet formula protection.
+- DTO-based responses, global exception handling and field-level validation.
 
 ### Frontend
 
-- Load investor portfolio details by investor ID.
-- Display investment products in a responsive table.
-- Submit withdrawal requests from the UI.
-- Show backend validation and business-rule error messages in the UI.
-- Display a withdrawal history table in the interface.
-- Download CSV statements for the selected investor.
+- Load an investor portfolio and display product balances in a responsive table.
+- Submit withdrawal notices and display validation or business-rule errors.
+- Refresh the product balance and withdrawal history after a successful submission.
+- Filter CSV downloads by date range and withdrawal status.
 
 ## Business rules
 
-The assessment specifies the following intended withdrawal rules:
+| Rule | Behavior |
+| --- | --- |
+| Retirement eligibility | Investors aged 65 or older may withdraw from retirement products; age 65 is inclusive. |
+| Available balance | A withdrawal cannot exceed the current product balance. |
+| Withdrawal limit | A withdrawal cannot exceed 90% of the available balance. |
+| Currency amount | Positive amount with at most two decimal places. |
+| Consistency | The balance update and pending notice are committed together in a transaction; the product row is locked during processing. |
 
-- Retirement withdrawals are only allowed if the investor is age 65 or older.
-- A withdrawal must not exceed the available balance.
-- A withdrawal must not exceed 90% of the balance.
-- Proper error handling and user feedback are required.
+The earlier age-boundary bug and missing date-filter logic are corrected in the hardening branch. These are assessment-specific business rules, not a statement of actual retirement-fund law.
 
-Known implementation limitation: the service currently uses `age <= 65` for the retirement rule, so it rejects age 65 as well as younger investors; the intended threshold above is inclusive.
+## Architecture
 
-## Tech stack
+```mermaid
+flowchart LR
+  UI[HTML / JavaScript dashboard] -->|HTTP JSON / CSV| Web[Spring MVC controllers]
+  Web --> Service[Portfolio / Withdrawal / Statement services]
+  Service --> Repo[Spring Data JPA repositories]
+  Repo --> DB[(H2 demo database)]
+```
 
 | Layer | Technology |
-|-------|------------|
-| Backend | Java 21, Spring Boot 4.0.6, Spring Web MVC, Spring Data JPA |
-| Database | H2 Database |
-| Frontend | HTML, Tailwind CSS, Vanilla JavaScript |
-| Build Tool | Maven |
-| API Testing | Postman or browser |
-
-The brief also specifically notes the use of H2 and REST best practices.
+| --- | --- |
+| Frontend | HTML, Tailwind CSS, vanilla JavaScript |
+| Backend | Java 21, Spring Boot 4.0.6, Spring MVC, Jakarta Validation |
+| Persistence | Spring Data JPA / Hibernate, in-memory H2 |
+| Build & checks | Maven wrapper, JUnit, Mockito, AssertJ, MockMvc, GitHub Actions |
 
 ## Project structure
 
 ```text
-backend/src/main/java/com/enviro/assessment/junior/lufunonemudzivhadi/
-├── config/
-│   └── CorsConfig.java
-├── controller/
-│   ├── PortfolioController.java
-│   ├── StatementController.java
-│   └── WithdrawalController.java
-├── dto/
-│   ├── request/
-│   └── response/
-├── exception/
-│   └── GlobalExceptionHandler.java
-├── model/
-│   ├── InvestmentProduct.java
-│   ├── Investor.java
-│   └── WithdrawalNotice.java
-├── repository/
-│   ├── InvestorRepository.java
-│   └── WithdrawalNoticeRepository.java
-├── service/
-│   ├── PortfolioService.java
-│   ├── StatementService.java
-│   └── WithdrawalService.java
-└── Enviro365AssessmentApplication.java
-
-backend/src/main/resources/
-├── application.yml
-└── data.sql
-
+backend/
+├── src/main/java/com/enviro/assessment/junior/lufunonemudzivhadi/
+│   ├── config/          # CORS configuration
+│   ├── controller/      # HTTP endpoints
+│   ├── dto/             # Request and response contracts
+│   ├── exception/       # Centralized API error handling
+│   ├── model/           # JPA entities and enums
+│   ├── repository/      # Database access
+│   └── service/         # Business rules and transactions
+├── src/main/resources/  # Application settings and sample data
+├── src/test/            # Integration and validation tests
+├── Dockerfile
+└── pom.xml
 frontend/
 ├── index.html
 └── app.js
+.github/workflows/ci.yml
+docs/openapi.yml
+pic/                    # Application screenshots
 ```
 
-## API endpoints
+## Run locally
 
-The system exposes endpoints that support the portfolio, withdrawal, and CSV export flows required by the assessment.
+### Prerequisites
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/portfolio/{investorId}` | Load investor portfolio details |
-| POST | `/api/v1/portfolio/withdrawals` | Submit a withdrawal notice (201 on success) |
-| GET | `/api/v1/statements/export?investorId=1` | Export CSV; optional filters: `investorId`, `productId`, `status`, `fromDate`, `toDate` |
+- JDK 21
+- Git
+- Python 3 or VS Code Live Server (to serve the frontend)
+- Internet access on the first Maven wrapper run and for the Tailwind CDN
 
-## Example request and response
-
-### Load portfolio
-
-**Request**
-
-```http
-GET /api/v1/portfolio/1
-```
-
-**Example response**
-
-```json
-{
-  "investorId": 1,
-  "firstName": "Lufuno",
-  "lastName": "Nemudzivhadi",
-  "email": "lufuno@example.com",
-  "dateOfBirth": "1990-05-10",
-  "investmentProducts": [
-    {
-      "productId": 1,
-      "productName": "Retirement Annuity Fund",
-      "productType": "RETIREMENT",
-      "balance": 50000
-    },
-    {
-      "productId": 2,
-      "productName": "Tax Free Savings Account",
-      "productType": "SAVINGS",
-      "balance": 14000
-    }
-  ]
-}
-```
-
-### Create withdrawal
-
-**Request**
-
-```http
-POST /api/v1/portfolio/withdrawals
-Content-Type: application/json
-```
-
-```json
-{
-  "productId": 1,
-  "amount": 1000
-}
-```
-
-**Successful response**
-
-```json
-{
-  "withdrawalId": 1,
-  "status": "PENDING",
-  "productId": 1,
-  "productName": "Example Product",
-  "amount": 1000,
-  "noticeDate": "2026-01-01",
-  "remainingBalance": 49000
-}
-```
-
-**Example error response**
-
-```json
-{
-  "message": "Retirement withdrawals are only allowed for investors aged 65 or older"
-}
-```
-
-### Export CSV
-
-**Request**
-
-```http
-GET /api/v1/statements/export?investorId=1
-```
-
-The endpoint downloads a CSV file containing filtered withdrawal statement data. CSV export with filtering is a mandatory backend requirement in the brief.
-
-## Frontend usage
-
-The frontend runs as a simple static site and calls the Spring Boot backend using `fetch()`. The browser-based UI is acceptable because the assessment allows HTML/JS for the frontend as long as it connects to backend APIs.
-
-### Main UI sections
-
-- Portfolio tab
-- Withdrawal tab
-- History tab
-- Export tab
-
-### Frontend behavior
-
-- The user enters an investor ID and clicks **Load Portfolio**.
-- The frontend calls the portfolio API and renders investor and product data.
-- The user can submit a withdrawal from the withdrawal tab.
-- If the backend throws a validation or business-rule error, the frontend displays that message in the UI.
-- The user can download a CSV statement from the export tab.
-
-## CORS configuration
-
-Because the frontend may run on a different local port such as `5500`, CORS is configured in the backend to allow requests from local development origins. Cross-origin configuration is commonly needed when a frontend on one port calls a Spring Boot API on another port.
-
-Example configuration:
-
-```java
-@Configuration
-public class CorsConfig implements WebMvcConfigurer {
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-                .allowedOrigins("http://127.0.0.1:5500", "http://localhost:5500")
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("*");
-    }
-}
-```
-
-## Global exception handling
-
-The project uses a `GlobalExceptionHandler` with `@RestControllerAdvice` to return clean JSON error responses for the frontend. Spring detects advice classes through component scanning rather than direct Java references, so these classes may appear unused in the IDE even though they are active at runtime.
-
-Example:
-
-```java
-@RestControllerAdvice
-public class GlobalExceptionHandler {
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> handleIllegalArgumentException(IllegalArgumentException ex) {
-        Map<String, String> error = new HashMap<>();
-        error.put("message", ex.getMessage());
-        return ResponseEntity.badRequest().body(error);
-    }
-}
-```
-
-## Setup instructions
-
-### 1. Clone the repository
+### 1. Clone and run the backend
 
 ```bash
 git clone https://github.com/codeWithLFN/enviro365-assessment.git
 cd enviro365-assessment/backend
+sh mvnw spring-boot:run
 ```
 
-### 2. Run the backend
+On Windows, run `mvnw.cmd spring-boot:run` instead. The API listens on port 8080.
+
+### 2. Serve the frontend
+
+In a separate terminal, run from the repository root:
 
 ```bash
-./mvnw spring-boot:run
+python -m http.server 5500 --directory frontend
 ```
 
-Or on Windows:
+Open http://localhost:5500. The dashboard loads Tailwind from a CDN. Load investor 1 (products 1 and 2) or investor 2 (product 3). Use product 2 to test an ordinary withdrawal and product 3 to test a retirement withdrawal. Data is seeded on each backend startup and discarded on shutdown. The H2 console is disabled by default.
+
+### 3. Try the demo
+
+| Investor ID | Product ID | Product | Initial balance |
+| --- | --- | --- | ---: |
+| 1 | 1 | Retirement Annuity Fund | R50,000.00 |
+| 1 | 2 | Tax Free Savings Account | R15,000.00 |
+| 2 | 3 | Retirement Preservation Fund | R120,000.00 |
+
+Load investor 1 and withdraw R1,000 from product 2 to see the balance drop to R14,000. Product 1 demonstrates the retirement age restriction. Use the History and Export tabs to review the recorded notice.
+
+### Configuration
+
+The application allows frontend origins `http://localhost:5500` and `http://127.0.0.1:5500`. Override the comma-separated origins using `APP_CORS_ALLOWED_ORIGINS` when needed. The frontend API base is defined in `frontend/app.js`.
+
+### Docker (local demo)
 
 ```bash
-mvnw.cmd spring-boot:run
+docker build -t enviro365-demo backend
+docker run --rm -p 127.0.0.1:8080:8080 enviro365-demo
 ```
 
-The API should start on:
+Run the static frontend as above. The image builds the Java app in a separate stage and runs the jar as a non-root user. The H2 data still resets on restart.
 
-```text
-http://localhost:8080
+## API reference
+
+All endpoints are under `/api/v1`. See [OpenAPI contract](docs/openapi.yml) for a machine-readable API description (import into an OpenAPI viewer; no Swagger UI runtime is installed).
+
+| Method | Route | Description |
+| --- | --- | --- |
+| GET | `/portfolio/{investorId}` | Investor and investment products |
+| GET | `/portfolio/{investorId}/withdrawals` | Stored withdrawal history, newest first |
+| POST | `/portfolio/withdrawals` | Submit withdrawal; HTTP 201 |
+| GET | `/statements/export` | CSV export; optional investorId, productId, status, fromDate, toDate |
+
+For example:
+
+```bash
+curl http://localhost:8080/api/v1/portfolio/1
+
+curl -X POST http://localhost:8080/api/v1/portfolio/withdrawals \
+  -H 'Content-Type: application/json' \
+  -d '{"productId":2,"amount":1000.00}'
+
+curl http://localhost:8080/api/v1/portfolio/1/withdrawals
+
+curl -o statements.csv 'http://localhost:8080/api/v1/statements/export?investorId=1&status=PENDING&fromDate=2026-01-01&toDate=2026-12-31'
 ```
 
-### 3. Run the frontend
+### Example successful withdrawal
 
-From the repository root (one level above `backend`), open the `frontend` folder with VS Code Live Server or another local static server. For example, Live Server commonly runs on port `5500`, which is why CORS support is needed during development.
+`POST /api/v1/portfolio/withdrawals` with product 2 and amount 1000.00 returns HTTP 201. An illustrative response against freshly seeded data is:
 
-Example frontend URL:
-
-```text
-http://127.0.0.1:5500/frontend/index.html
+```json
+{
+  "withdrawalId": 1,
+  "productId": 2,
+  "productName": "Tax Free Savings Account",
+  "amount": 1000.00,
+  "status": "PENDING",
+  "noticeDate": "2026-12-29",
+  "remainingBalance": 14000.00
+}
 ```
 
-## H2 database
+The notice ID and date depend on the actual request. The withdrawal returns the notice ID, product, amount, date, `PENDING` status and remaining balance. A pending notice immediately reduces the available balance in this assessment's simplified workflow. Approval, rejection and refund workflows are not implemented.
 
-The assessment specifically requires H2 database usage.
+### CSV export
 
-Example H2 console settings if enabled:
+Date filters use `YYYY-MM-DD` and include both boundary dates; invalid dates, reversed ranges and unknown statuses return HTTP 400. Status values are PENDING, APPROVED and REJECTED (case-insensitive). The CSV includes the notice date.
 
-```text
-URL: jdbc:h2:mem:enviro365db
-Username: sa
-Password:
+### API error handling
+
+Business-rule errors and invalid inputs return HTTP 400; unexpected errors return a generic HTTP 500 without exposing stack traces. Example validation error (HTTP 400):
+
+```json
+{
+  "message": "Validation failed",
+  "errors": {
+    "amount": "amount must be a positive value"
+  }
+}
 ```
 
-## Validation and testing ideas
+## Tests
 
-Good test cases for this project include:
+```bash
+cd backend
+sh mvnw verify
+```
 
-- Load an existing investor portfolio.
-- Try loading a non-existent investor ID.
-- Submit a valid withdrawal amount.
-- Submit a withdrawal amount greater than the balance.
-- Submit a withdrawal amount greater than 90% of the balance.
-- Try a retirement withdrawal for an investor younger than 65.
-- Download a CSV statement for a selected investor.
+The suite includes the original application-context check, plus H2 integration tests for withdrawal boundaries, investor-specific history, combined CSV date/status/investor/product filters and invalid dates/statuses, and MockMvc tests for malformed and invalid requests. CI runs Maven verify and checks frontend JavaScript syntax on pushes and pull requests.
 
-These test cases align closely with the business rules and required backend/frontend behavior in the brief.
+### Assessment coverage
 
-## Advanced requirements covered
+- Global exception handling with structured validation errors.
+- Request/response DTO layer.
+- Server-side input validation and frontend form validation.
+- H2-backed persistence, REST APIs, withdrawal rules and CSV filtering.
 
-The brief asks candidates to implement at least three advanced items from a supplied list.
+## Production-readiness roadmap
 
-This project includes:
-
-- Global exception handling.
-- DTO layer.
-- Input validation.
-- UI validation.
-
-## AI usage disclosure
-
-The assessment permits AI-assisted development, but it also states that the candidate must disclose AI usage and be able to explain all generated code and design choices.
-
-Suggested disclosure text (confirm before submission):
-
-> AI tools were used to assist with boilerplate generation, API structure suggestions, frontend UI scaffolding, and documentation drafting. The candidate should confirm the actual scope of AI use, review and testing before submitting this disclosure.
+This is an assessment application, not a production financial service. Before a real deployment, implement authentication, per-investor authorization, audited approval/rejection and idempotency, database migrations and a persistent database (such as PostgreSQL), secrets management, pagination/streaming for large reports, monitoring, and end-to-end/concurrency tests. H2 remains the default to meet the assessment. No personal data or passwords are required in the demo.
 
 ## Screenshots
 
-Below are screenshots of the application UI:
+Screenshots from the assessment UI are retained below; they may predate the latest frontend improvements.
 
-### Portfolio Dashboard
-![Portfolio Dashboard](pic/1.png)
+| Withdrawal workflow | Additional withdrawal view |
+| --- | --- |
+| ![Withdrawal form](pic/6.png) | ![Additional withdrawal view](pic/6%20(2).png) |
 
-### Withdrawal Form
-![Additional View 1](pic/6.png)
-![Additional View 2](pic/6%20(2).png)
+| History / export view | Validation / error view |
+| --- | --- |
+| ![History or export screen](pic/4.png) | ![Validation or error screen](pic/5.png) |
 
+## AI usage disclosure
 
-### Withdrawal History Table
-![CSV Export](pic/4.png)
-
-### CSV Export UI
-![Error Handling](pic/5.png)
-
-
+The original assessment permits AI-assisted development and asks candidates to disclose usage and explain generated code. This portfolio hardening pass used ChatGPT to review and modify the implementation, write regression tests, and update documentation and CI. Earlier AI usage should be confirmed separately by the candidate. Review the changes and run the test suite before submitting or presenting them.
